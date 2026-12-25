@@ -31,7 +31,7 @@ if "loaded_files" not in st.session_state:
     st.session_state.loaded_files = []
 
 embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001", google_api_key=api_key)
-llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0, google_api_key=api_key)
+llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0, google_api_key=api_key)
 
 # --- Sidebar: upload and process PDFs ---
 with st.sidebar:
