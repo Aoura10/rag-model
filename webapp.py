@@ -41,42 +41,54 @@ if "messages" not in st.session_state:
 if "loaded_files" not in st.session_state:
     st.session_state.loaded_files = []
 
-embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001", google_api_key=api_key)
-llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0, google_api_key=api_key)
+embeddings = GoogleGenerativeAIEmbeddings(
+    model="models/gemini-embedding-001",
+    google_api_key=api_key,
+)
+llm = ChatGoogleGenerativeAI(
+    model="gemini-3.8-flash",
+    google_api_key=api_key,
+    timeout=60,
+    max_retries=1,
+)
 
 # --- Sidebar: upload and process PDFs ---
 with st.sidebar:
     st.header("📂 Upload Documents")
     uploaded_file = st.file_uploader("Upload a PDF", type=["pdf"])
 
-    if uploaded_file is not None and st.button("Process PDF"):
-        with st.spinner("Chunking and embedding document..."):
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                tmp.write(uploaded_file.getvalue())
-                tmp_path = tmp.name
+    # Only offer processing for files that haven't been loaded yet
+    if uploaded_file is not None and uploaded_file.name not in st.session_state.loaded_files:
+        if st.button("Process PDF"):
+            with st.spinner("Chunking and embedding document..."):
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                    tmp.write(uploaded_file.getvalue())
+                    tmp_path = tmp.name
 
-            try:
-                docs = PyPDFLoader(tmp_path).load()
-                # Store the real file name instead of the temp path
-                for d in docs:
-                    d.metadata["source"] = uploaded_file.name
+                try:
+                    docs = PyPDFLoader(tmp_path).load()
+                    # Store the real file name instead of the temp path
+                    for d in docs:
+                        d.metadata["source"] = uploaded_file.name
 
-                splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-                chunks = splitter.split_documents(docs)
+                    splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
+                    chunks = splitter.split_documents(docs)
 
-                if st.session_state.vectorstore is None:
-                    st.session_state.vectorstore = Chroma.from_documents(
-                        documents=chunks,
-                        embedding=embeddings,
-                        collection_name=st.session_state.collection_name,
-                    )
-                else:
-                    st.session_state.vectorstore.add_documents(chunks)
+                    if st.session_state.vectorstore is None:
+                        st.session_state.vectorstore = Chroma.from_documents(
+                            documents=chunks,
+                            embedding=embeddings,
+                            collection_name=st.session_state.collection_name,
+                        )
+                    else:
+                        st.session_state.vectorstore.add_documents(chunks)
 
-                st.session_state.loaded_files.append(uploaded_file.name)
-                st.success(f"Processed {len(chunks)} chunks from {uploaded_file.name}!")
-            finally:
-                os.remove(tmp_path)
+                    st.session_state.loaded_files.append(uploaded_file.name)
+                    st.success(f"Processed {len(chunks)} chunks from {uploaded_file.name}!")
+                except Exception as e:
+                    st.error(f"Could not process the PDF: {e}")
+                finally:
+                    os.remove(tmp_path)
 
     if st.session_state.loaded_files:
         st.subheader("Loaded documents")
@@ -106,11 +118,15 @@ def format_docs(docs):
 
 
 def answer_question(question: str):
-    retriever = st.session_state.vectorstore.as_retriever(search_kwargs={"k": 4})
-    docs = retriever.invoke(question)
-    answer = (PROMPT | llm | StrOutputParser()).invoke(
-        {"context": format_docs(docs), "question": question}
-    )
+    try:
+        retriever = st.session_state.vectorstore.as_retriever(search_kwargs={"k": 4})
+        docs = retriever.invoke(question)
+        answer = (PROMPT | llm | StrOutputParser()).invoke(
+            {"context": format_docs(docs), "question": question}
+        )
+    except Exception as e:
+        return f"Error from Gemini: {e}", []
+
     # Unique (file, page) pairs for citations
     sources = sorted({
         (d.metadata.get("source", "unknown"), d.metadata.get("page", 0) + 1)
