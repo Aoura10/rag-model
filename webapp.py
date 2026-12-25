@@ -6,17 +6,17 @@ import streamlit as st
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
+from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
 st.set_page_config(page_title="PDF RAG Chatbot", layout="wide")
 st.title("📄 PDF RAG Chatbot")
 
-# --- API key (set in Streamlit secrets when deployed, or an env var locally) ---
-api_key = os.getenv("OPENAI_API_KEY") or st.secrets.get("OPENAI_API_KEY", None)
+# --- API key (Streamlit secrets when deployed, or an env var locally) ---
+api_key = os.getenv("GOOGLE_API_KEY") or st.secrets.get("GOOGLE_API_KEY", None)
 if not api_key:
-    st.error("Missing OPENAI_API_KEY. Add it to Streamlit secrets or your environment.")
+    st.error("Missing GOOGLE_API_KEY. Add it to Streamlit secrets or your environment.")
     st.stop()
 
 # --- Per-user session state ---
@@ -30,8 +30,8 @@ if "messages" not in st.session_state:
 if "loaded_files" not in st.session_state:
     st.session_state.loaded_files = []
 
-embeddings = OpenAIEmbeddings(model="text-embedding-3-small", api_key=api_key)
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=api_key)
+embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001", google_api_key=api_key)
+llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0, google_api_key=api_key)
 
 # --- Sidebar: upload and process PDFs ---
 with st.sidebar:
