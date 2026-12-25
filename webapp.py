@@ -13,10 +13,21 @@ from langchain_core.output_parsers import StrOutputParser
 st.set_page_config(page_title="PDF RAG Chatbot", layout="wide")
 st.title("📄 PDF RAG Chatbot")
 
-# --- API key (Streamlit secrets when deployed, or an env var locally) ---
-api_key = os.getenv("GOOGLE_API_KEY") or st.secrets.get("GOOGLE_API_KEY", None)
+
+# --- API key (environment variable locally, or .streamlit/secrets.toml, or Streamlit Cloud Secrets) ---
+def get_api_key():
+    key = os.getenv("GOOGLE_API_KEY")
+    if key:
+        return key
+    try:
+        return st.secrets["GOOGLE_API_KEY"]
+    except Exception:
+        return None
+
+
+api_key = get_api_key()
 if not api_key:
-    st.error("Missing GOOGLE_API_KEY. Add it to Streamlit secrets or your environment.")
+    st.error("Missing GOOGLE_API_KEY. Add it to .streamlit/secrets.toml or your environment.")
     st.stop()
 
 # --- Per-user session state ---
@@ -86,11 +97,13 @@ Question: {question}
 Answer:"""
 )
 
+
 def format_docs(docs):
     return "\n\n".join(
         f"[{d.metadata.get('source', 'unknown')}, page {d.metadata.get('page', 0) + 1}]\n{d.page_content}"
         for d in docs
     )
+
 
 def answer_question(question: str):
     retriever = st.session_state.vectorstore.as_retriever(search_kwargs={"k": 4})
@@ -104,6 +117,7 @@ def answer_question(question: str):
         for d in docs
     })
     return answer, sources
+
 
 # --- Chat UI ---
 for message in st.session_state.messages:
