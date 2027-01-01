@@ -45,12 +45,13 @@ embeddings = GoogleGenerativeAIEmbeddings(
     model="models/gemini-embedding-001",
     google_api_key=api_key,
 )
-llm = ChatGoogleGenerativeAI(
-    model="gemini-3.8-flash",
-    google_api_key=api_key,
-    timeout=60,
-    max_retries=1,
-)
+MODELS = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
+llms = [
+    ChatGoogleGenerativeAI(model=m, google_api_key=api_key, timeout=60, max_retries=1)
+    for m in MODELS
+]
+# If the first model fails (for example, a 503 from high demand), try the next one
+llm = llms[0].with_fallbacks(llms[1:])
 
 # --- Sidebar: upload and process PDFs ---
 with st.sidebar:
