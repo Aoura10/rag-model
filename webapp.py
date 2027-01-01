@@ -1,6 +1,7 @@
 import os
 import uuid
 import tempfile
+import time
 
 import streamlit as st
 from langchain_community.document_loaders import PyPDFLoader
@@ -119,14 +120,23 @@ def format_docs(docs):
 
 
 def answer_question(question: str):
-    try:
-        retriever = st.session_state.vectorstore.as_retriever(search_kwargs={"k": 4})
-        docs = retriever.invoke(question)
-        answer = (PROMPT | llm | StrOutputParser()).invoke(
-            {"context": format_docs(docs), "question": question}
-        )
-    except Exception as e:
-        return f"Error from Gemini: {e}", []
+    last_error = None
+    for attempt in range(3):
+        try:
+            retriever = st.session_state.vectorstore.as_retriever(search_kwargs={"k": 4})
+            docs = retriever.invoke(question)
+            answer = (PROMPT | llm | StrOutputParser()).invoke(
+                {"context": format_docs(docs), "question": question}
+            )
+            break
+        except Exception as e:
+            last_error = e
+            # Retry only for busy or rate-limit errors; stop immediately for anything else
+            if "503" not in str(e) and "429" not in str(e):
+                return f"Error from Gemini: {e}", []
+            time.sleep(5 * (attempt + 1))  # wait 5s, then 10s
+    else:
+        return f"Gemini is still busy after several retries. Try again in a few minutes. ({last_error})", []
 
     # Unique (file, page) pairs for citations
     sources = sorted({
